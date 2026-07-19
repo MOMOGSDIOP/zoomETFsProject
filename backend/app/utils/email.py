@@ -6,6 +6,7 @@ SMTP_PORT = 587
 SMTP_USERNAME = "your_gmail_account@gmail.com"
 SMTP_PASSWORD = "your_app_password"
 
+
 def send_verification_email(email: str, code: str):
     msg = EmailMessage()
     msg["Subject"] = "Votre code de vérification ZoomETF"

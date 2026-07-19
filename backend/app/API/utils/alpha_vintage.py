@@ -1,5 +1,9 @@
-import httpx
 from datetime import datetime, timedelta
+
+import httpx
+import matplotlib.pyplot as plt
+import pandas as pd
+
 
 async def fetch_enriched_etf_data(api_key: str, ticker: str):
     async with httpx.AsyncClient() as client:
@@ -8,21 +12,23 @@ async def fetch_enriched_etf_data(api_key: str, ticker: str):
             "function": "TIME_SERIES_DAILY_ADJUSTED",  # version ajustée
             "symbol": ticker,
             "apikey": api_key,
-            "outputsize": "full"  # permet de récupérer l’historique complet
+            "outputsize": "full",  # permet de récupérer l’historique complet
         }
-        ts_response = await client.get("https://www.alphavantage.co/query", params=ts_params)
+        ts_response = await client.get(
+            "https://www.alphavantage.co/query", params=ts_params
+        )
         ts_data = ts_response.json()
 
         if "Error Message" in ts_data or "Note" in ts_data:
-            raise Exception(f"Alpha Vantage API error: {ts_data.get('Error Message', ts_data.get('Note'))}")
+            raise Exception(
+                f"Alpha Vantage API error: {ts_data.get('Error Message', ts_data.get('Note'))}"
+            )
 
         # ETF Specific Data
-        etf_params = {
-            "function": "OVERVIEW",
-            "symbol": ticker,
-            "apikey": api_key
-        }
-        etf_response = await client.get("https://www.alphavantage.co/query", params=etf_params)
+        etf_params = {"function": "OVERVIEW", "symbol": ticker, "apikey": api_key}
+        etf_response = await client.get(
+            "https://www.alphavantage.co/query", params=etf_params
+        )
         etf_data = etf_response.json()
 
         time_series = ts_data.get("Time Series (Daily)", {})
@@ -50,23 +56,29 @@ async def fetch_enriched_etf_data(api_key: str, ticker: str):
                 "high": float(latest["2. high"]),
                 "low": float(latest["3. low"]),
                 "close": float(latest["4. close"]),
-                "volume": int(latest["6. volume"]) if "6. volume" in latest else int(latest["5. volume"]),
-                "change": (float(latest["4. close"]) - float(latest["1. open"])) / float(latest["1. open"]) * 100
+                "volume": int(latest["6. volume"])
+                if "6. volume" in latest
+                else int(latest["5. volume"]),
+                "change": (float(latest["4. close"]) - float(latest["1. open"]))
+                / float(latest["1. open"])
+                * 100,
             },
-            "time_series": filtered_series  # ⬅️ Ajout de toute la série sur 1 an
+            "time_series": filtered_series,  # ⬅️ Ajout de toute la série sur 1 an
         }
 
         # --- Calculs supplémentaires (à partir de la série filtrée) ---
         closes = [float(v["4. close"]) for v in filtered_series.values()]
         if len(closes) > 2:
             perf_1y = (closes[-1] / closes[0] - 1) * 100
-            returns = [(closes[i] / closes[i-1] - 1) for i in range(1, len(closes))]
-            vol_1y = (pd.Series(returns).std() * (252 ** 0.5)) * 100 if returns else None
+            returns = [(closes[i] / closes[i - 1] - 1) for i in range(1, len(closes))]
+            vol_1y = (pd.Series(returns).std() * (252**0.5)) * 100 if returns else None
 
-            base_data["price_data"].update({
-                "performance_1y_pct": round(perf_1y, 2),
-                "volatility_1y_pct": round(vol_1y, 2) if vol_1y else None
-            })
+            base_data["price_data"].update(
+                {
+                    "performance_1y_pct": round(perf_1y, 2),
+                    "volatility_1y_pct": round(vol_1y, 2) if vol_1y else None,
+                }
+            )
 
         # Données supplémentaires si disponibles
         if "Name" in etf_data:
@@ -79,21 +91,18 @@ async def fetch_enriched_etf_data(api_key: str, ticker: str):
                 "market_cap": etf_data.get("MarketCapitalization"),
                 "dividend_yield": etf_data.get("DividendYield"),
                 "pe_ratio": etf_data.get("PERatio"),
-                "beta": etf_data.get("Beta")
+                "beta": etf_data.get("Beta"),
             }
             return {**base_data, **additional_data}
-        
+
         # Fallback pour les ETFs sans données supplémentaires
         return {
             **base_data,
             "name": f"ETF {ticker}",
             "asset_type": "ETF",
-            "sector": "Diversifié"
+            "sector": "Diversifié",
         }
 
-
-import matplotlib.pyplot as plt
-import pandas as pd
 
 def plot_etf_time_series(etf_data):
     """
@@ -116,7 +125,12 @@ def plot_etf_time_series(etf_data):
 
     # Tracer le graphique
     plt.figure(figsize=(12, 6))
-    plt.plot(df.index, df["4. close"], label=etf_data.get("name", etf_data["symbol"]), linewidth=2)
+    plt.plot(
+        df.index,
+        df["4. close"],
+        label=etf_data.get("name", etf_data["symbol"]),
+        linewidth=2,
+    )
     plt.title(f"Évolution sur 1 an : {etf_data.get('name', etf_data['symbol'])}")
     plt.xlabel("Date")
     plt.ylabel("Cours de clôture (USD)")

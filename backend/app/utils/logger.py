@@ -1,31 +1,20 @@
+"""Central logging configuration without network side effects at import time."""
+
 import logging
-from elasticsearch import Elasticsearch
-from backend.app.core import settings
+import sys
 
-class ETFLogger:
-    def __init__(self):
-        self.es = Elasticsearch(settings.ELASTICSEARCH_URL)
-        self.logger = logging.getLogger("zoometf")
-        self._setup_handlers()
 
-    def _setup_handlers(self):
-        """Configure les sorties logs (ES + fichier)"""
-        formatter = logging.Formatter('%(asctime)s | %(levelname)s | %(message)s')
-        
-        # Fichier
-        file_handler = logging.FileHandler('logs/zoometf.log')
-        file_handler.setFormatter(formatter)
-        
-        # ElasticSearch
-        es_handler = self._get_es_handler()
-        
-        self.logger.addHandler(file_handler)
-        self.logger.addHandler(es_handler)
+def configure_logging(level: int = logging.INFO) -> logging.Logger:
+    logger = logging.getLogger("zoometf")
+    if logger.handlers:
+        return logger
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(
+        logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+    )
+    logger.addHandler(handler)
+    logger.setLevel(level)
+    return logger
 
-    def _get_es_handler(self):
-        """Crée un handler ElasticSearch"""
-        from elasticsearch_logger import ElasticsearchHandler
-        return ElasticsearchHandler(
-            hosts=[settings.ELASTICSEARCH_URL],
-            index="zoometf-logs"
-        )
+
+logger = configure_logging()

@@ -1,34 +1,39 @@
-"""
-Synchronise les données entre Yahoo/JustETF et PostgreSQL.
-Gère les pannes et les conflits de données.
-"""
-from datetime import datetime
-from backend.app.models import ETF, ETFHistory
+"""Synchronize provider quotes into the canonical SQLAlchemy database."""
+
+import logging
+from decimal import Decimal
+
+from sqlalchemy.orm import Session
+
+from backend.app.models.ETF import ETF
+from backend.app.models.ETFHistory import ETFHistory
+from backend.app.services.yahoo import YahooFinanceAPI
+
+
+logger = logging.getLogger(__name__)
 
 
 class DataSync:
-    async def sync_etf(self, symbol: str):
-        db = next(get_db())
+    def __init__(self, db: Session, provider: YahooFinanceAPI | None = None):
+        self.db = db
+        self.provider = provider or YahooFinanceAPI()
+
+    async def sync_etf(self, symbol: str) -> ETFHistory:
+        normalized = symbol.strip().upper()
         try:
-            # 1. Récupère les données
-            data = await YahooFinanceAPI().fetch_etf(symbol)
-            
-            # 2. Met à jour la base
-            etf = db.query(ETF).filter_by(symbol=symbol).first()
-            if not etf:
-                etf = ETF(symbol=symbol)
-                db.add(etf)
-            
-            # 3. Historique
-            history = ETFHistory(
-                etf_id=etf.id,
-                price=data["price"],
-                timestamp=datetime.utcnow()
-            )
-            db.add(history)
-            db.commit()
-        except Exception as e:
-            db.rollback()
-            logger.error(f"Sync failed for {symbol}: {e}")
-        finally:
-            db.close()
+            data = await self.provider.fetch_etf(normalized)
+            etf = self.db.query(ETF).filter_by(symbol=normalized).first()
+            if etf is None:
+                etf = ETF(symbol=normalized)
+                self.db.add(etf)
+                self.db.flush()
+
+            history = ETFHistory(etf_id=etf.id, price=Decimal(str(data["price"])))
+            self.db.add(history)
+            self.db.commit()
+            self.db.refresh(history)
+            return history
+        except Exception:
+            self.db.rollback()
+            logger.exception("ETF synchronization failed", extra={"symbol": normalized})
+            raise

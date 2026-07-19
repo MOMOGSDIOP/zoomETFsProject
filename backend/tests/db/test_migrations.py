@@ -1,18 +1,29 @@
-# backend/app/tests/db/test_migrations.py
-
-import subprocess
 import os
-import pytest
+import subprocess
+import sys
 
-ALEMBIC_CONFIG = os.path.join(os.path.dirname(__file__), "../../../alembic.ini")
+from sqlalchemy import create_engine, inspect
 
-def test_alembic_upgrade_head():
-    """Teste que alembic upgrade head s'exécute sans erreur"""
+
+def test_alembic_upgrade_creates_schema(tmp_path):
+    database_path = tmp_path / "migration.db"
+    environment = os.environ.copy()
+    environment["DATABASE_URL"] = f"sqlite:///{database_path}"
     result = subprocess.run(
-        ["alembic", "-c", ALEMBIC_CONFIG, "upgrade", "head"],
+        [
+            sys.executable,
+            "-m",
+            "alembic",
+            "-c",
+            "backend/alembic.ini",
+            "upgrade",
+            "head",
+        ],
         capture_output=True,
-        text=True
+        text=True,
+        env=environment,
+        check=False,
     )
-    print(result.stdout)
-    print(result.stderr)
-    assert result.returncode == 0, f"Alembic failed: {result.stderr}"
+    assert result.returncode == 0, result.stderr
+    tables = set(inspect(create_engine(f"sqlite:///{database_path}")).get_table_names())
+    assert {"users", "etfs", "etf_history", "alembic_version"}.issubset(tables)

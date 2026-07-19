@@ -1,29 +1,59 @@
-import time
-from threading import Lock
+"""Redis-backed cache used for shared authentication and ETF state."""
 
-class SimpleCache:
-    def __init__(self):
-        self._store = {}
-        self._lock = Lock()
+import json
+from typing import Any
 
-    def set(self, key, value, expire=None):
-        with self._lock:
-            expire_at = time.time() + expire if expire else None
-            self._store[key] = (value, expire_at)
+from redis import Redis
+from redis.exceptions import RedisError
 
-    def get(self, key):
-        with self._lock:
-            data = self._store.get(key)
-            if not data:
-                return None
-            value, expire_at = data
-            if expire_at and expire_at < time.time():
-                del self._store[key]
-                return None
+from backend.app.core.settings import settings
+
+
+class CacheUnavailableError(RuntimeError):
+    pass
+
+
+class RedisCache:
+    def __init__(self, client: Redis | None = None):
+        self.client = client or Redis.from_url(
+            settings.redis_url, decode_responses=True
+        )
+
+    def set(
+        self, key: str, value: Any, expire: int | None = None, ttl: Any = None
+    ) -> None:
+        if ttl is not None and expire is None:
+            expire = (
+                int(ttl.total_seconds()) if hasattr(ttl, "total_seconds") else int(ttl)
+            )
+        try:
+            self.client.set(key, json.dumps(value), ex=expire)
+        except RedisError as exc:
+            raise CacheUnavailableError("Redis is unavailable") from exc
+
+    def get(self, key: str) -> Any:
+        try:
+            value = self.client.get(key)
+        except RedisError as exc:
+            raise CacheUnavailableError("Redis is unavailable") from exc
+        if value is None:
+            return None
+        try:
+            return json.loads(value)
+        except (TypeError, json.JSONDecodeError):
             return value
 
-    def delete(self, key):
-        with self._lock:
-            self._store.pop(key, None)
+    def delete(self, key: str) -> None:
+        try:
+            self.client.delete(key)
+        except RedisError as exc:
+            raise CacheUnavailableError("Redis is unavailable") from exc
 
-cache = SimpleCache()
+    def ping(self) -> bool:
+        try:
+            return bool(self.client.ping())
+        except RedisError:
+            return False
+
+
+cache = RedisCache()

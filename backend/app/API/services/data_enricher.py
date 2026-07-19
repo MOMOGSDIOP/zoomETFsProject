@@ -1,6 +1,5 @@
 # services/data_enricher.py
 
-import asyncio
 from datetime import datetime
 import httpx
 import os
@@ -16,19 +15,25 @@ class ETFEnricher:
             "function": "TIME_SERIES_DAILY",
             "symbol": ticker,
             "apikey": os.getenv("ALPHA_VANTAGE_KEY"),
-            "outputsize": "full"
+            "outputsize": "full",
         }
         async with httpx.AsyncClient() as client:
-            response = await client.get("https://www.alphavantage.co/query", params=params)
+            response = await client.get(
+                "https://www.alphavantage.co/query", params=params
+            )
             return response.json().get("Time Series (Daily)", {})
 
     async def enrich_from_justetf(self, isin: str):
         async with httpx.AsyncClient() as client:
-            response = await client.get(f"https://www.justetf.com/en/etf-profile.html?isin={isin}")
-            soup = BeautifulSoup(response.text, 'html.parser')
+            response = await client.get(
+                f"https://www.justetf.com/en/etf-profile.html?isin={isin}"
+            )
+            soup = BeautifulSoup(response.text, "html.parser")
             return {
-                "ter": float(soup.find("span", {"class": "ter"}).text.strip('%')),
-                "distribution": soup.find("div", {"class": "distribution"}).text.strip()
+                "ter": float(soup.find("span", {"class": "ter"}).text.strip("%")),
+                "distribution": soup.find(
+                    "div", {"class": "distribution"}
+                ).text.strip(),
             }
 
     async def get_full_etf_data(self, ticker: str):
@@ -39,7 +44,7 @@ class ETFEnricher:
             "metadata": {
                 "ticker": ticker,
                 "last_updated": datetime.now().isoformat(),
-                "sources": ["alpha_vantage"]
+                "sources": ["alpha_vantage"],
             }
         }
 
@@ -56,8 +61,6 @@ class ETFEnricher:
 
     def _transform_vintage_data(self, raw_data):
         return {
-            date: {
-                "open": float(values["1. open"]),
-                "close": float(values["4. close"])
-            } for date, values in raw_data.items()
+            date: {"open": float(values["1. open"]), "close": float(values["4. close"])}
+            for date, values in raw_data.items()
         }

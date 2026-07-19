@@ -1,15 +1,8 @@
-# backend/app/tests/db/test_models.py
-
-from sqlalchemy import inspect
-from app.core.database import engine  # ton moteur SQLAlchemy
-from app.models import user  # pour enregistrer les modèles
-from app.db.base_class import Base
+from backend.app.models.ETF import ETF
+from backend.app.models.ETFHistory import ETFHistory
+from backend.app.models.user_model import User
 
 
-def test_users_table_exists():
-    # Crée toutes les tables dans une base temporaire
-    Base.metadata.create_all(bind=engine)
-
-    inspector = inspect(engine)
-    tables = inspector.get_table_names()
-    assert "users" in tables, "❌ La table 'users' n'existe pas dans la base."
+def test_models_share_one_metadata_registry():
+    assert User.metadata is ETF.metadata is ETFHistory.metadata
+    assert {"users", "etfs", "etf_history"}.issubset(User.metadata.tables)

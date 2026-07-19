@@ -1,11 +1,6 @@
-from sqlalchemy.ext.declarative import as_declarative, declared_attr
+"""Compatibility import for Alembic and older modules."""
 
-@as_declarative()
-class Base:
-    id: any
-    __name__: str
+from backend.app.db.base import Base
 
-    # Optionnel : un attribut automatique __tablename__ (plus pratique)
-    @declared_attr
-    def __tablename__(cls) -> str:
-        return cls.__name__.lower()
+
+__all__ = ["Base"]

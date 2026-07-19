@@ -7,6 +7,7 @@ import os
 
 logger = logging.getLogger(__name__)
 
+
 class InvestmentCriteria(BaseModel):
     sectors: List[str] = []
     fees_max: Optional[float] = None
@@ -20,14 +21,16 @@ class InvestmentCriteria(BaseModel):
     esg: Optional[int] = None
     emetteur: List[str] = []
 
+
 def get_ollama_client():
     """Retourne un client Ollama configuré"""
-    ollama_host = os.getenv('OLLAMA_HOST', 'http://ollama:11435')
+    ollama_host = os.getenv("OLLAMA_HOST", "http://ollama:11435")
     return ollama.Client(host=ollama_host)
+
 
 def extract_investment_criteria(user_query: str) -> InvestmentCriteria:
     """Appelle Llama3 pour transformer la requête utilisateur en critères."""
-    
+
     prompt = f"""
     Tu es un assistant spécialisé dans l'analyse de requêtes d'investissement ETF.
     Analyse cette requête : "{user_query}"
@@ -58,30 +61,30 @@ def extract_investment_criteria(user_query: str) -> InvestmentCriteria:
 
     try:
         logger.info(f"Envoi requête à Ollama: {user_query}")
-        
+
         client = get_ollama_client()
         response = client.chat(
-            model='llama3:8b',
-            messages=[{'role': 'user', 'content': prompt}],
-            options={'temperature': 0.1}
+            model="llama3:8b",
+            messages=[{"role": "user", "content": prompt}],
+            options={"temperature": 0.1},
         )
-        
-        content = response['message']['content'].strip()
+
+        content = response["message"]["content"].strip()
         logger.info(f"Réponse Ollama brute: {content}")
-        
+
         # Nettoyage de la réponse
-        if '```json' in content:
-            content = content.split('```json')[1].split('```')[0].strip()
-        elif '```' in content:
-            content = content.split('```')[1].strip()
-        
+        if "```json" in content:
+            content = content.split("```json")[1].split("```")[0].strip()
+        elif "```" in content:
+            content = content.split("```")[1].strip()
+
         # Parsing du JSON
         criteria_data = json.loads(content)
         criteria = InvestmentCriteria(**criteria_data)
-        
+
         logger.info(f"Critères extraits: {criteria.dict()}")
         return criteria
-        
+
     except json.JSONDecodeError as e:
         logger.error(f"Erreur parsing JSON: {e}")
         logger.error(f"Contenu reçu: {content}")

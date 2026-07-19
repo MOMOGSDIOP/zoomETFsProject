@@ -1,5 +1,6 @@
 import httpx
 
+
 async def fetch_fmp_data(api_key: str, ticker: str):
     async with httpx.AsyncClient() as client:
         r = await client.get(

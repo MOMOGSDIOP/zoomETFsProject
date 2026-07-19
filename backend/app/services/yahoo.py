@@ -1,33 +1,74 @@
-"""
-Service Yahoo Finance avec :
-- Rotation automatique de 3 clés API
-- Cache Redis hiérarchique
-- Timeout adaptatif basé sur la volatilité
-"""
+"""Yahoo Finance quote service with bounded retries and shared caching."""
+
+import asyncio
+import logging
+
 import httpx
-from datetime import timedelta
-from backend.app.core import settings
-from backend.app.utils import cache
+
+from backend.app.utils.cache import CacheUnavailableError, cache
+
+
+logger = logging.getLogger(__name__)
+
 
 class YahooFinanceAPI:
-    def __init__(self):
-        self.api_keys = settings.YAHOO_API_KEYS  # Liste de clés
-        self.current_key_idx = 0
+    BASE_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
+
+    def __init__(self, client: httpx.AsyncClient | None = None):
+        self.client = client
 
     async def fetch_etf(self, symbol: str) -> dict:
-        """Récupère les données avec 3 tentatives et fallback."""
+        normalized = symbol.strip().upper()
+        if not normalized:
+            raise ValueError("symbol is required")
+        cache_key = f"yahoo:{normalized}"
+        try:
+            cached = cache.get(cache_key)
+            if cached is not None:
+                return cached
+        except CacheUnavailableError:
+            logger.warning("Redis unavailable while reading Yahoo cache")
+
+        last_error: Exception | None = None
         for attempt in range(3):
             try:
-                data = await self._call_api(symbol)
-                if self._validate(data):
-                    await cache.set(f"etf:{symbol}", data, ttl=timedelta(hours=1))
-                    return data
-            except httpx.HTTPStatusError as e:
-                if e.response.status_code == 429:  # Rate limit
-                    self._rotate_key()
-                logger.warning(f"Attempt {attempt+1} failed: {e}")
-        raise Exception(f"Failed to fetch {symbol} after 3 attempts")
+                data = await self._call_api(normalized)
+                try:
+                    cache.set(cache_key, data, expire=3600)
+                except CacheUnavailableError:
+                    logger.warning("Redis unavailable while writing Yahoo cache")
+                return data
+            except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
+                last_error = exc
+                if attempt < 2:
+                    await asyncio.sleep(0.1 * (2**attempt))
 
-    def _rotate_key(self):
-        """Passe à la clé API suivante."""
-        self.current_key_idx = (self.current_key_idx + 1) % len(self.api_keys)
+        raise RuntimeError(
+            f"Failed to fetch {normalized} after 3 attempts"
+        ) from last_error
+
+    async def _call_api(self, symbol: str) -> dict:
+        owns_client = self.client is None
+        client = self.client or httpx.AsyncClient(timeout=10.0)
+        try:
+            response = await client.get(self.BASE_URL.format(symbol=symbol))
+            response.raise_for_status()
+            payload = response.json()
+        finally:
+            if owns_client:
+                await client.aclose()
+
+        result = payload["chart"]["result"][0]
+        metadata = result["meta"]
+        price = metadata.get("regularMarketPrice")
+        if price is None:
+            raise ValueError("Yahoo response does not contain a market price")
+        return {
+            "symbol": metadata.get("symbol", symbol),
+            "price": float(price),
+            "currency": metadata.get("currency"),
+            "exchange": metadata.get("exchangeName"),
+        }
+
+    async def fetch_multiple(self, symbols: list[str]) -> list[dict]:
+        return await asyncio.gather(*(self.fetch_etf(symbol) for symbol in symbols))

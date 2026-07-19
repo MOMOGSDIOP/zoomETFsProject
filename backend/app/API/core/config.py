@@ -1,14 +1,6 @@
-from pydantic import BaseSettings
-import os
-from pathlib import Path
+"""Compatibility import for the canonical application settings."""
 
-class Settings(BaseSettings):
-    fmp_key: str
-    alpha_vantage_key: str
-    redis_host: str
-    redis_port: int
+from backend.app.core.settings import Settings, settings
 
-    class Config:
-        env_file = Path(__file__).resolve().parent.parent.parent / ".env"
 
-settings = Settings()
+__all__ = ["Settings", "settings"]
