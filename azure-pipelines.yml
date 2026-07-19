@@ -1,0 +1,43 @@
+trigger:
+  - main
+
+pr:
+  - main
+
+jobs:
+  - job: backend
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: "3.12"
+      - script: pip install -r backend/requirements.txt
+        displayName: Install backend dependencies
+      - script: pip check
+        displayName: Check backend dependency compatibility
+      - script: ruff check backend models api
+        displayName: Lint Python sources
+      - script: ruff format --check backend models api
+        displayName: Check Python formatting
+      - script: pytest -q
+        displayName: Run backend and ML tests
+
+  - job: frontend
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - task: NodeTool@0
+        inputs:
+          versionSpec: "20.x"
+      - script: npm ci
+        workingDirectory: frontend
+        displayName: Install frontend dependencies
+      - script: npm test -- --runInBand
+        workingDirectory: frontend
+        displayName: Run frontend tests
+        env:
+          CI: "true"
+      - script: npm run build
+        workingDirectory: frontend
+        displayName: Build frontend

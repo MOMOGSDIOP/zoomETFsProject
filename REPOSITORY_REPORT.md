@@ -1,5 +1,29 @@
 # Repository Report — ZoomETF
 
+## Remediation Status — 2026-07-19
+
+All repository changes recommended by this report have been implemented:
+
+- committed credentials and generated artifacts were removed, ignore rules and
+  environment templates were added, and affected paths were purged from Git
+  history;
+- the FastAPI router, health endpoints, authentication flow, Redis state,
+  protected routes, SQLAlchemy metadata, Alembic migrations, and service
+  imports were repaired;
+- the React build, authentication client, same-origin production proxy, and
+  protected portfolio routes were repaired;
+- the ML configuration, feature dimensions, scoring pipeline, dependencies,
+  and REST integration were made consistent;
+- Docker, Prometheus, CI, dependency updates, tests, and documentation were
+  brought into alignment with the implemented application.
+
+Validation completed with 29 passing Python/backend/ML tests, 6 passing
+frontend tests, a successful optimized frontend build, clean Ruff checks,
+clean Python compilation, valid YAML configuration, and no broken Python
+requirements. Credentials exposed before this remediation must still be
+revoked at their external providers; removing them from Git cannot invalidate
+an SMTP password, API key, or authorized SSH key.
+
 ## Scope
 
 This review covered all 271 tracked files, including source code, data,

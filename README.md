@@ -1,80 +1,68 @@
-LIS ANALYSE ET CRITIQUE LE PROJET 8# 📘 Zoom ETF – Récapitulatif du Projet
+# ZoomETF
 
-## 🧭 Contexte et Introduction
+ZoomETF is a French-language ETF exploration application. It combines a React/MUI frontend, a FastAPI API, PostgreSQL, Redis, Elasticsearch, Prometheus/Grafana, and Ollama. The repository also contains an experimental PyTorch/PyTorch Geometric ETF scoring subsystem.
 
-**Zoom ETF** est une application web destinée à la visualisation, la recherche et la gestion d’Exchange-Traded Funds (ETF). Le projet repose sur une architecture conteneurisée multi-services orchestrée avec **Docker Compose**, combinant un backend en **FastAPI**, un frontend en **ReactJS**, une couche de **monitoring avec Prometheus et Grafana**, ainsi que des services complémentaires comme **Redis** et **Elasticsearch**.
+## Current capabilities
 
-L’objectif principal est de fournir une interface interactive pour explorer les ETFs via une interface utilisateur riche et des APIs performantes. L'extraction de données se fait via des services dédiés (Yahoo Finance, JustETF), et le projet est structuré autour de bonnes pratiques de modularité, documentation et tests.
+- ETF browsing, filtering, identity views, and semantic search.
+- Email-code registration and password login with JWT access tokens.
+- Redis-backed verification codes and login throttling.
+- Protected portfolio routes in both the API and frontend.
+- Alpha Vantage, Yahoo Finance, and JustETF integration points.
+- A deterministic ETF feature-scoring API plus experimental neural/GNN research models.
+- PostgreSQL models and Alembic migrations for users and ETF price history.
+- Prometheus metrics and a Grafana/Prometheus container stack.
 
----
+## Architecture
 
+- `frontend/` — React 19, Material UI, and Nginx production image.
+- `backend/app/API/` — composed FastAPI routers for health, authentication, ETF data, semantic search, and scoring.
+- `backend/app/db/` and `backend/app/models/` — one canonical SQLAlchemy metadata and migration stack.
+- `backend/app/algo/` — experimental 25-feature scoring and graph-model subsystem.
+- `monitoring/` — Prometheus scrape configuration.
+- `docker-compose.yml` — local multi-service orchestration.
 
----
+See [Architecture](docs/ARCHITECTURE.md), [API](docs/API.md), and [Technical Decisions](docs/DECISIONS.md).
 
-## ⚙️ Composants et Technologies
+## Configuration
 
-| Composant      | Technologie        | Description                                               |
-|----------------|--------------------|-----------------------------------------------------------|
-| Backend        | FastAPI (Python)   | API principale, scrapers ETF, logique métier              |
-| Frontend       | ReactJS            | Interface utilisateur pour explorer et visualiser les ETFs |
-| Cache          | Redis              | Mise en cache des données pour améliorer les performances |
-| Search         | Elasticsearch      | Recherche avancée sur les données ETF                     |
-| Monitoring     | Prometheus, Grafana| Collecte et visualisation des métriques système/services  |
-| Orchestration  | Docker Compose     | Gestion multi-conteneurs du projet                        |
-| Documentation  | Markdown, Swagger  | Documentation technique, architecture, endpoints API      |
-| Tests          | Pytest             | Tests unitaires sur les scrapers backend                  |
+Never commit runtime secrets. Create local configuration from the templates:
 
----
+```sh
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+```
 
-## 🔌 Fonctionnalités Implémentées
+Replace every placeholder in `backend/.env`, especially `SECRET_KEY`, database credentials, SMTP credentials, and provider API keys. Production secrets should come from the deployment platform's secret store.
 
-- Récupération des données ETF depuis Yahoo et JustETF via des modules dédiés.
-- API REST exposant des routes liées aux ETFs (`etfs.py`) et à l’administration (`admin.py`).
-- Interface utilisateur avec composants React pour afficher, filtrer et rechercher des ETFs.
-- Système de cache via Redis pour améliorer la réactivité de l’API.
-- Monitoring de l’infrastructure via Prometheus (configurée) et dashboards Grafana.
-- Tests unitaires présents pour les scrapers (`test_yahoo.py`, `test_scraper.py`).
-- Documentation structurée dans `docs/` avec diagrammes, journal de décisions et Swagger.
+## Local development
 
----
+Python 3.12 and Node 20 are the supported development runtimes.
 
-## 🔮 Prochaines Étapes Possibles
+```sh
+make setup
+make test
+```
 
-### 🖥️ Backend
+Run the full service stack with Docker:
 
-- **Connexion à une base de données** (ex: PostgreSQL) pour gérer des portefeuilles utilisateurs persistants.
-- **Authentification utilisateur** (JWT, OAuth2) pour différencier les accès (admin/utilisateur).
-- **Tâches de fond** (ex: via Celery ou APScheduler) pour automatiser la mise à jour des données.
+```sh
+make up
+make health-check
+```
 
-### 💡 Frontend
+The frontend is available on port 80, the backend on port 8000, Grafana on port 3000, Prometheus on port 9090, and pgAdmin on port 5050.
 
-- Ajout d’un **système d’authentification** (formulaire login/signup).
-- Création d’un **tableau de bord utilisateur personnalisé**.
-- Amélioration des **visualisations graphiques** (ex: intégration de bibliothèques comme Chart.js).
+## Validation
 
-### 📈 Observabilité
+```sh
+.venv/bin/pytest -q
+CI=true npm test --prefix frontend -- --runInBand
+npm run build --prefix frontend
+```
 
-- Configuration de **dashboards Grafana personnalisés** pour suivre l’état de l’API et des scrapers.
-- Ajout de **règles d’alerte** Prometheus (erreurs fréquentes, temps de réponse élevés).
+GitHub Actions and Azure Pipelines run the same backend tests, frontend tests, and production build.
 
-### ✅ Qualité & CI/CD
+## Security note
 
-- Étendre la couverture de tests aux endpoints REST et à la logique métier.
-- Mise en place d’un pipeline CI/CD (ex: GitHub Actions) pour automatiser les tests et les builds.
-- Analyse statique de code avec des outils comme Flake8, Black (backend) ou ESLint (frontend).
-
----
-
-## 📝 Documentation Disponible
-
-- `ARCHITECTURE.md` : Schéma Mermaid de l’architecture technique.
-- `DECISIONS.md` : Journal des décisions techniques prises.
-- `API.md` : Documentation Swagger des endpoints REST exposés.
-
----
-
-## ✅ Conclusion
-
-Le projet **Zoom ETF** repose sur une base solide et bien structurée, combinant des technologies modernes pour le développement web, l’extraction de données, la visualisation et l’observabilité. Grâce à sa modularité et à l’utilisation de standards reconnus, il est prêt à accueillir de nouvelles fonctionnalités plus complexes telles que la personnalisation utilisateur, la persistance de données ou encore l’enrichissement des visualisations.
-
-Manifeste du projet ETFsZoom 
+Credentials previously committed to this repository must be revoked at their providers even after they are removed from the files and Git history. Repository cleanup cannot revoke an SMTP password, API key, or authorized SSH key on an external service.

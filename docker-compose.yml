@@ -1,10 +1,4 @@
-version: '3.9'
-
 services:
-
-  ############################
-  # BACKEND FASTAPI
-  ############################
   backend:
     build:
       context: .
@@ -12,6 +6,10 @@ services:
     image: zoometf-backend
     env_file:
       - ./backend/.env
+    environment:
+      PYTHONPATH: /app
+      PYTHONUNBUFFERED: "1"
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       redis:
         condition: service_healthy
@@ -19,26 +17,18 @@ services:
         condition: service_healthy
     ports:
       - "8000:8000"
-      - "1025:1025"
-    environment:
-      - PYTHONPATH=/app
-      - PYTHONUNBUFFERED=1
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
-    networks:
-      - zoometf-net
+    networks: [zoometf-net]
 
-
-  ############################
-  # REDIS
-  ############################
   redis:
-    image: redis:alpine
+    image: redis:7-alpine
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -46,73 +36,52 @@ services:
       retries: 3
     volumes:
       - redis_data:/data
-    networks:
-      - zoometf-net
+    networks: [zoometf-net]
 
-
-  ############################
-  # ELASTICSEARCH (Hostinger-friendly)
-  ############################
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.6.2
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.2
     environment:
-      - discovery.type=single-node
-      - network.host=0.0.0.0
-      - bootstrap.memory_lock=false
-      - xpack.security.enabled=false
-      - ES_JAVA_OPTS=-Xms512m -Xmx512m
-      - cluster.routing.allocation.disk.threshold_enabled=false
+      discovery.type: single-node
+      network.host: 0.0.0.0
+      bootstrap.memory_lock: "false"
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
     ports:
       - "9200:9200"
     restart: unless-stopped
-    # Retirer ulimits memlock (souvent interdit par l'hôte)
     volumes:
       - es_data:/usr/share/elasticsearch/data
     healthcheck:
-      # On attend plus longtemps au démarrage (start_period équivalent via retries+interval)
-      test: ["CMD-SHELL", "curl -sS http://localhost:9200/_cluster/health | grep -E '\"status\":\"(green|yellow)\"' >/dev/null"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health | grep -Eq '\"status\":\"(green|yellow)\"'"]
       interval: 20s
       timeout: 10s
       retries: 15
-    networks:
-      - zoometf-net
+    networks: [zoometf-net]
 
-
-  ############################
-  # POSTGRES
-  ############################
   db:
-    image: postgres:14
-    container_name: zoometf-postgres
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: zoomuser
-      POSTGRES_PASSWORD: zoompass
-      POSTGRES_DB: zoometf
-      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_USER: ${POSTGRES_USER:-zoomuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zoompass}
+      POSTGRES_DB: ${POSTGRES_DB:-zoometf}
     ports:
       - "5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./backend/app/db/init:/docker-entrypoint-initdb.d
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U zoomuser -d zoometf"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
-    networks:
-      - zoometf-net
+    networks: [zoometf-net]
 
-
-  ############################
-  # PGADMIN
-  ############################
   pgadmin:
-    image: dpage/pgadmin4
+    image: dpage/pgadmin4:8
     restart: unless-stopped
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@example.com
-      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-change-me}
     ports:
       - "5050:80"
     volumes:
@@ -120,118 +89,61 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    networks:
-      - zoometf-net
+    networks: [zoometf-net]
 
-
-  ############################
-  # FRONTEND REACT
-  ############################
   frontend:
     build:
       context: .
-      dockerfile: frontend/Dockerfile
+      dockerfile: frontend/Dockerfile.prod
+      args:
+        REACT_APP_API_URL: /api/
+        REACT_APP_OLLAMA_API_URL: /ollama/
     image: zoometf-frontend
-    env_file:
-      - ./frontend/.env
-    working_dir: /app
-    environment:
-      - CHOKIDAR_USEPOLLING=true
-      - NODE_ENV=production
+    depends_on:
+      backend:
+        condition: service_healthy
     ports:
-      - "80:3000"
+      - "80:80"
     restart: unless-stopped
-    healthcheck:
-      disable: true
-    networks:
-      - zoometf-net
+    networks: [zoometf-net]
 
-
-  ############################
-  # GRAFANA
-  ############################
   grafana:
-    image: grafana/grafana
+    image: grafana/grafana:11.1.0
     ports:
       - "3000:3000"
     restart: unless-stopped
     volumes:
       - grafana_data:/var/lib/grafana
-    networks:
-      - zoometf-net
+    networks: [zoometf-net]
 
-
-  ############################
-  # PROMETHEUS
-  ############################
   prometheus:
-    image: prom/prometheus
+    image: prom/prometheus:v2.53.0
     ports:
       - "9090:9090"
     restart: unless-stopped
-    networks:
-      - zoometf-net
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    networks: [zoometf-net]
 
-
-  ############################
-  # DOCS STATIC NGINX
-  ############################
   docs:
-    image: nginx:alpine
+    image: nginx:1.27-alpine
     volumes:
       - ./docs/site:/usr/share/nginx/html:ro
     ports:
       - "4000:80"
     restart: unless-stopped
-    networks:
-      - zoometf-net
+    networks: [zoometf-net]
 
-
-  ############################
-  # OLLAMA
-  ############################
   ollama:
     image: ollama/ollama:latest
-    container_name: ollama
     restart: unless-stopped
     ports:
       - "11434:11434"
-    environment:
-      - OLLAMA_HOST=0.0.0.0
     volumes:
       - ollama_data:/root/.ollama
-    networks:
-      - zoometf-net
-    healthcheck:
-      disable: true
+    networks: [zoometf-net]
 
-  ollama_init:
-    image: curlimages/curl:latest
-    depends_on:
-     - ollama
-    command: >
-      sh -c "
-      echo '🔍 Attente API Ollama...' &&
-      for i in 1 2 3 4 5 6 7 8 9 10; do
-        if curl -s http://ollama:11434/api/version > /dev/null; then break; fi;
-        echo '⏳ Attente 15s...'; sleep 15;
-      done &&
-      echo '🔍 Vérification modèle...' &&
-      if curl -s http://ollama:11434/api/tags | grep -q 'llama3:8b'; then exit 0; fi &&
-      echo '📥 Téléchargement modèle llama3:8b...' &&
-      curl -X POST http://ollama:11434/api/pull \
-        -H 'Content-Type: application/json' \
-        -d '{\"name\":\"llama3:8b\"}' &&
-      echo '🎉 Installation terminée'
-      "
-    networks:
-      - zoometf-net
-    restart: "no"
-
-
-############################
-# VOLUMES
-############################
 volumes:
   redis_data:
   es_data:
@@ -240,11 +152,6 @@ volumes:
   pg_data:
   ollama_data:
 
-
-############################
-# NETWORK
-############################
 networks:
   zoometf-net:
     driver: bridge
-

@@ -1,21 +1,21 @@
-FROM python:3.9-slim
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y \
-    gcc libpq-dev python3-dev \
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y gcc libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Hostinger copie TOUT le repo, donc on se place au bon niveau
-COPY . /app/
-
-# Installer depuis le bon chemin
+COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
-ENV PYTHONPATH=/app
-ENV PYTHONUNBUFFERED=1
+COPY . /app
+RUN chmod +x /app/backend/start.sh
 
 EXPOSE 8000
 
-# Maintenant le chemin est correct
-CMD uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+CMD ["/app/backend/start.sh"]
