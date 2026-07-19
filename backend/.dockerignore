@@ -6,3 +6,11 @@ dist
 .DS_Store
 *.log
 .env
+.env.*
+!.env.example
+**/__pycache__
+**/*.pyc
+cle
+cle.pub
+frontend/node_modules
+frontend/build
