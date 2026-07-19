@@ -12,7 +12,7 @@ import { filterETFs } from '../utils/semanticFilter';
 import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import axios from 'axios';
+import api from '../services/api';
 
 export default function SemanticETFai({ onSelectETF }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -31,12 +31,12 @@ export default function SemanticETFai({ onSelectETF }) {
   const analyzeWithLlama = async (query) => {
     try {
       console.log("[DEBUG] Envoi de la requête à Ollama :", {
-        url: `${process.env.REACT_APP_API_URL}semantic/search`,
+        url: 'semantic/search',
         payload: { query }
       });
 
-      const response = await axios.post(
-        `${process.env.REACT_APP_API_URL}semantic/search`,
+      const response = await api.post(
+        'semantic/search',
         { query },
         {
           headers: { 'Content-Type': 'application/json' },

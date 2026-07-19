@@ -1,32 +1,45 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useMemo, useState } from 'react';
+
 
 export const AuthContext = createContext();
 
-export function AuthProvider({ children }) {
-  // État de connexion (true si token trouvé, false sinon)
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+export function isTokenValid(token) {
+  if (!token) return false;
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp === 'number' && payload.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
 
-  // Au chargement du composant, vérifier la présence du token dans localStorage
-  useEffect(() => {
-    const token = localStorage.getItem('auth_token');
-    setIsLoggedIn(!!token);
+function initialToken() {
+  const token = localStorage.getItem('auth_token');
+  if (isTokenValid(token)) return token;
+  localStorage.removeItem('auth_token');
+  return null;
+}
+
+export function AuthProvider({ children }) {
+  const [token, setToken] = useState(initialToken);
+
+  const login = useCallback((newToken) => {
+    if (!isTokenValid(newToken)) {
+      throw new Error('Invalid authentication token');
+    }
+    localStorage.setItem('auth_token', newToken);
+    setToken(newToken);
   }, []);
 
-  // Fonction de connexion : stocker token + mettre isLoggedIn à true
-  const login = (token) => {
-    localStorage.setItem('auth_token', token);
-    setIsLoggedIn(true);
-  };
-
-  // Fonction de déconnexion : supprimer token + mettre isLoggedIn à false
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem('auth_token');
-    setIsLoggedIn(false);
-  };
+    setToken(null);
+  }, []);
 
-  return (
-    <AuthContext.Provider value={{ isLoggedIn, login, logout }}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({ token, isLoggedIn: isTokenValid(token), login, logout }),
+    [token, login, logout],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

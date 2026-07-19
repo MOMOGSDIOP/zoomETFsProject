@@ -9,7 +9,7 @@ import {
 import SearchIcon from '@mui/icons-material/Search';
 import etfs from '../data/etfs';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../services/api';
 import { filterETFs } from '../utils/semanticFilter';
 
 const POPULAR_SUGGESTIONS = [
@@ -41,12 +41,12 @@ export default function SemanticETFSearcher({ onSelectETF }) {
   const analyzeWithLlama = async (query) => {
   try {
     console.log("[DEBUG] Envoi de la requête à Ollama :", {
-      url: `${process.env.REACT_APP_API_URL}semantic/search`,
+      url: 'semantic/search',
       payload: { query }
     });
 
-    const response = await axios.post(
-      `${process.env.REACT_APP_API_URL}semantic/search`,
+    const response = await api.post(
+      'semantic/search',
       { query },
       {
         headers: { 'Content-Type': 'application/json' },

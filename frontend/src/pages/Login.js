@@ -1,20 +1,24 @@
-import React, { useState, useContext, useEffect } from 'react';
-import { Button, TextField, Typography, Box, Tabs, Tab } from '@mui/material';
-import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import React, { useContext, useEffect, useState } from 'react';
+import { Box, Button, Tab, Tabs, TextField, Typography } from '@mui/material';
+import { useLocation, useNavigate } from 'react-router-dom';
+
 import { AuthContext } from '../context/AuthContext';
+import api from '../services/api';
+
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
-  const [activeTab, setActiveTab] = useState(0); // 0=sign in, 1=sign up
-  const [step, setStep] = useState(1); // 1=email/password, 2=code verification (sign up only)
+  const [activeTab, setActiveTab] = useState(0);
+  const [step, setStep] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const { isLoggedIn, login } = useContext(AuthContext);
+  const destination = location.state?.from?.pathname || '/dashboard';
 
-  // Reset form when switching tabs
   useEffect(() => {
     setStep(1);
     setEmail('');
@@ -23,70 +27,63 @@ export default function Login() {
     setMessage('');
   }, [activeTab]);
 
-  // Redirect if already logged in
   useEffect(() => {
-    if (isLoggedIn) {
-      navigate('/dashboard');
-    }
-  }, [isLoggedIn, navigate]);
+    if (isLoggedIn) navigate(destination, { replace: true });
+  }, [destination, isLoggedIn, navigate]);
 
-  const handleTabChange = (event, newValue) => {
-    setActiveTab(newValue);
-  };
-
-  // Existing user login
   const handleSignIn = async () => {
     if (!email || !password) {
       setMessage('Veuillez saisir votre email et mot de passe.');
       return;
     }
+    setSubmitting(true);
     try {
-      const res = await axios.post(`${process.env.REACT_APP_API_URL}auth/request-code`, { 
-        email, 
-        password 
-      });
-      login(res.data.token);
-      navigate('/dashboard');
-    } catch (err) {
-      setMessage('Identifiants incorrects.');
+      const response = await api.post('auth/login', { email, password });
+      login(response.data.token);
+      navigate(destination, { replace: true });
+    } catch (error) {
+      setMessage(error.response?.data?.detail || 'Identifiants incorrects.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  // New user registration - step 1: email/password submission
   const handleSignUpSubmit = async () => {
     if (!email || !password) {
       setMessage('Veuillez saisir votre email et choisir un mot de passe.');
       return;
     }
+    setSubmitting(true);
     try {
-      await axios.post(`${process.env.REACT_APP_API_URL}auth/request-code`, { 
-        email,
-        password 
-      });
+      await api.post('auth/request-code', { email });
       setStep(2);
       setMessage('Code de vérification envoyé à votre email.');
-    } catch (err) {
-      setMessage("Erreur: " + (err.response?.data?.detail || err.message));
+    } catch (error) {
+      setMessage(error.response?.data?.detail || error.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  // New user registration - step 2: code verification
   const handleVerifyCode = async () => {
-    if (!code) {
-      setMessage('Veuillez saisir le code reçu.');
+    if (!/^\d{6}$/.test(code)) {
+      setMessage('Veuillez saisir le code à six chiffres reçu.');
       return;
     }
+    setSubmitting(true);
     try {
-      const res = await axios.post(`${process.env.REACT_APP_API_URL}auth/verify-code`, { 
-        email, 
-        code,
-        password // Include password again for final registration
+      const verification = await api.post('auth/verify-code', { email, code });
+      const response = await api.post('auth/set-password', {
+        email,
+        password,
+        verificationToken: verification.data.verificationToken,
       });
-      login(res.data.token);
-      setMessage('Inscription réussie !');
-      navigate('/dashboard');
-    } catch (err) {
-      setMessage('Code invalide ou expiré.');
+      login(response.data.token);
+      navigate(destination, { replace: true });
+    } catch (error) {
+      setMessage(error.response?.data?.detail || 'Code invalide ou expiré.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -95,87 +92,36 @@ export default function Login() {
       <Typography variant="h5" gutterBottom>
         {activeTab === 0 ? 'Connexion' : 'Inscription'}
       </Typography>
-
-      <Tabs value={activeTab} onChange={handleTabChange} centered>
+      <Tabs value={activeTab} onChange={(_, value) => setActiveTab(value)} centered>
         <Tab label="Se connecter" />
         <Tab label="S'inscrire" />
       </Tabs>
-
       <Box sx={{ mt: 3 }}>
-        {/* Common email field */}
         <TextField
-          fullWidth
-          label="Adresse email"
-          variant="outlined"
-          margin="normal"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          type="email"
+          fullWidth label="Adresse email" margin="normal" value={email}
+          onChange={(event) => setEmail(event.target.value)} type="email"
           disabled={activeTab === 1 && step === 2}
         />
-
-        {/* Password field (shown in step 1 for both tabs) */}
-        {(activeTab === 0 || (activeTab === 1 && step === 1)) && (
+        {(activeTab === 0 || step === 1) && (
           <TextField
-            fullWidth
-            label={activeTab === 0 ? "Mot de passe" : "Choisir un mot de passe"}
-            variant="outlined"
-            margin="normal"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            type="password"
+            fullWidth label={activeTab === 0 ? 'Mot de passe' : 'Choisir un mot de passe'}
+            margin="normal" value={password} onChange={(event) => setPassword(event.target.value)}
+            type="password" autoComplete={activeTab === 0 ? 'current-password' : 'new-password'}
           />
         )}
-
-        {/* Code verification (sign up step 2 only) */}
         {activeTab === 1 && step === 2 && (
           <TextField
-            fullWidth
-            label="Code de vérification"
-            variant="outlined"
-            margin="normal"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
+            fullWidth label="Code de vérification" margin="normal" value={code}
+            onChange={(event) => setCode(event.target.value)} inputProps={{ inputMode: 'numeric', maxLength: 6 }}
           />
         )}
-
-        {/* Action buttons */}
-        {activeTab === 0 ? (
-          <Button 
-            fullWidth 
-            variant="contained" 
-            onClick={handleSignIn} 
-            sx={{ mt: 2 }}
-          >
-            Se connecter
-          </Button>
-        ) : (
-          step === 1 ? (
-            <Button 
-              fullWidth 
-              variant="contained" 
-              onClick={handleSignUpSubmit} 
-              sx={{ mt: 2 }}
-            >
-              Valider l'inscription
-            </Button>
-          ) : (
-            <Button 
-              fullWidth 
-              variant="contained" 
-              onClick={handleVerifyCode} 
-              sx={{ mt: 2 }}
-            >
-              Vérifier le code
-            </Button>
-          )
-        )}
-
-        {message && (
-          <Typography variant="body2" color={message.includes('succès') ? 'success' : 'error'} sx={{ mt: 2 }}>
-            {message}
-          </Typography>
-        )}
+        <Button
+          fullWidth variant="contained" sx={{ mt: 2 }} disabled={submitting}
+          onClick={activeTab === 0 ? handleSignIn : step === 1 ? handleSignUpSubmit : handleVerifyCode}
+        >
+          {activeTab === 0 ? 'Se connecter' : step === 1 ? "Valider l'inscription" : 'Vérifier le code'}
+        </Button>
+        {message && <Typography role="status" variant="body2" sx={{ mt: 2 }}>{message}</Typography>}
       </Box>
     </Box>
   );

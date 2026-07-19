@@ -2,11 +2,10 @@ import React, { useMemo } from 'react';
 import { ThemeProvider as MuiThemeProvider, CssBaseline } from '@mui/material';
 import getTheme from './styles/Theme';
 import { useTheme } from './context/ThemeContext';
-import { Routes, Route, useNavigate } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 
 import Dashboard from './pages/Dashboard';
 import UserPortfolioWithNavigate from './components/UserPortfolioWithNavigate';
-import UserPortfolio from './components/UserPortfolio';
 import UserPortfolioAnalysis from './components/UserPortfolio/UserPortfolioAnalysis';
 import UserPortfolioAlert from './components/UserPortfolio/UserPortfolioAlert';
 import UserPortfolioExport from './components/UserPortfolio/UserPortfolioExport';
@@ -23,18 +22,11 @@ import DashboardBis from './pages/DashboardBis';
 import EtfAI from './pages/EtfAI'; // 👈 Ajout ici
 import ETFViewer from './components/etf/ETFViewer';
 import SemanticETFai from './components/SemanticETFai'; 
+import ProtectedRoute from './components/ProtectedRoute';
 
 export default function App() {
   const { mode } = useTheme();
   const theme = useMemo(() => getTheme(mode), [mode]);
-
-  function UserPortfolioWithNavigate() {
-    const navigate = useNavigate();
-    const onNavigate = (page) => {
-      navigate('/' + page);
-    };
-    return <UserPortfolio onNavigate={onNavigate} />;
-  }
 
   return (
     <MuiThemeProvider theme={theme}>
@@ -43,15 +35,15 @@ export default function App() {
         <Route path="/" element={<DashboardBis/>} />
         <Route path="/dashboard" element={<DashboardBis/>} />
         <Route path="/login" element={<Login />} />
-        <Route path="/userportfolio" element={<UserPortfolioWithNavigate />} />
-        <Route path="/userAnalysis" element={<UserPortfolioAnalysis />} />
-        <Route path="/userPerformance" element={<UserPortfolioPerformance />} />
-        <Route path="/userTransaction" element={<UserPortfolioTransaction />} />
-        <Route path="/userExport" element={<UserPortfolioExport />} />
-        <Route path="/userRebalancement" element={<UserPortfolioRebalancement />} />
-        <Route path="/userAlert" element={<UserPortfolioAlert />} />
-        <Route path="/userList" element={<UserPortfolioList />} />
-        <Route path="/userConseils" element={<UserPortfolioConseils />} />
+        <Route path="/userportfolio" element={<ProtectedRoute><UserPortfolioWithNavigate /></ProtectedRoute>} />
+        <Route path="/userAnalysis" element={<ProtectedRoute><UserPortfolioAnalysis /></ProtectedRoute>} />
+        <Route path="/userPerformance" element={<ProtectedRoute><UserPortfolioPerformance /></ProtectedRoute>} />
+        <Route path="/userTransaction" element={<ProtectedRoute><UserPortfolioTransaction /></ProtectedRoute>} />
+        <Route path="/userExport" element={<ProtectedRoute><UserPortfolioExport /></ProtectedRoute>} />
+        <Route path="/userRebalancement" element={<ProtectedRoute><UserPortfolioRebalancement /></ProtectedRoute>} />
+        <Route path="/userAlert" element={<ProtectedRoute><UserPortfolioAlert /></ProtectedRoute>} />
+        <Route path="/userList" element={<ProtectedRoute><UserPortfolioList /></ProtectedRoute>} />
+        <Route path="/userConseils" element={<ProtectedRoute><UserPortfolioConseils /></ProtectedRoute>} />
         <Route path="/filtres-advanced" element={<FiltresAdvanced />} />
         <Route path="/etfai" element={<EtfAI />} />
         <Route path="/etfsearch" element={<ETFSearcher />} />
