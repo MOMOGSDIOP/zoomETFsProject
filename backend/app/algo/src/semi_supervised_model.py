@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+
 class ETFSemiSupervisedModel(nn.Module):
     def __init__(self, input_dim=25, dropout_rate=0.3, combined_dim=None):
         super().__init__()
@@ -15,7 +16,7 @@ class ETFSemiSupervisedModel(nn.Module):
             nn.Dropout(dropout_rate),
             nn.Linear(256, 128),
             nn.LeakyReLU(),
-            nn.Dropout(dropout_rate)
+            nn.Dropout(dropout_rate),
         )
 
         if combined_dim and combined_dim != input_dim:
@@ -26,7 +27,7 @@ class ETFSemiSupervisedModel(nn.Module):
                 nn.Dropout(dropout_rate),
                 nn.Linear(256, 128),
                 nn.LeakyReLU(),
-                nn.Dropout(dropout_rate)
+                nn.Dropout(dropout_rate),
             )
         else:
             self.combined_encoder = None
@@ -39,7 +40,7 @@ class ETFSemiSupervisedModel(nn.Module):
             nn.LeakyReLU(),
             nn.LayerNorm(128),
             nn.Dropout(dropout_rate),
-            nn.Linear(128, input_dim)
+            nn.Linear(128, input_dim),
         )
 
         self.supervised_head = nn.Sequential(
@@ -47,7 +48,7 @@ class ETFSemiSupervisedModel(nn.Module):
             nn.SiLU(),
             nn.Dropout(dropout_rate),
             nn.Linear(64, 1),
-            nn.Sigmoid()
+            nn.Sigmoid(),
         )
 
         self.reset_parameters()
@@ -71,8 +72,9 @@ class ETFSemiSupervisedModel(nn.Module):
             return self.base_encoder(x)
 
     def forward(self, x, supervised=True, use_combined=False):
-        assert x.shape[-1] in [self.input_dim, self.combined_dim], \
+        assert x.shape[-1] in [self.input_dim, self.combined_dim], (
             f"Dimension d'entrée inattendue: {x.shape[-1]}"
+        )
 
         encoded = self.encode(x, use_combined)
 
@@ -86,15 +88,23 @@ class ETFSemiSupervisedModel(nn.Module):
             return x_recon, mu, logvar
 
     def vae_loss(self, recon_x, x, mu, logvar):
-        recon_loss = F.mse_loss(recon_x, x, reduction='mean')
+        recon_loss = F.mse_loss(recon_x, x, reduction="mean")
         kl_div = -0.5 * torch.mean(1 + logvar - mu.pow(2) - logvar.exp())
         return recon_loss + kl_div, recon_loss, kl_div
 
-    def train_model(self, dataloader, optimizer, device='cpu', epochs=30, supervised=True, loss_fn=None):
+    def train_model(
+        self,
+        dataloader,
+        optimizer,
+        device="cpu",
+        epochs=30,
+        supervised=True,
+        loss_fn=None,
+    ):
         self.to(device)
         self.train()
 
-        print(f"{'='*20} DÉBUT ENTRAÎNEMENT {'='*20}")
+        print(f"{'=' * 20} DÉBUT ENTRAÎNEMENT {'=' * 20}")
         for epoch in range(epochs):
             total_loss = 0.0
             total_recon = 0.0
@@ -122,15 +132,15 @@ class ETFSemiSupervisedModel(nn.Module):
                 total_loss += loss.item()
 
             if supervised:
-                print(f"[Epoch {epoch+1}/{epochs}] 🔹 Loss: {total_loss:.4f}")
+                print(f"[Epoch {epoch + 1}/{epochs}] 🔹 Loss: {total_loss:.4f}")
             else:
                 print(
-                    f"[Epoch {epoch+1}/{epochs}] 🔸 Total: {total_loss:.4f} | "
+                    f"[Epoch {epoch + 1}/{epochs}] 🔸 Total: {total_loss:.4f} | "
                     f"Recon: {total_recon:.4f} | KL: {total_kl:.4f}"
                 )
-        print(f"{'='*22} FIN ENTRAÎNEMENT {'='*22}")
+        print(f"{'=' * 22} FIN ENTRAÎNEMENT {'=' * 22}")
 
-    def predict(self, X: torch.Tensor, device='cpu', batch_size=64) -> torch.Tensor:
+    def predict(self, X: torch.Tensor, device="cpu", batch_size=64) -> torch.Tensor:
         """
         Prédiction sur un lot de données. Retourne les scores.
         :param X: données d'entrée [N, input_dim]
@@ -143,7 +153,7 @@ class ETFSemiSupervisedModel(nn.Module):
         results = []
         with torch.no_grad():
             for i in range(0, len(X), batch_size):
-                batch = X[i:i+batch_size].to(device).float()
+                batch = X[i : i + batch_size].to(device).float()
                 preds = self.forward(batch, supervised=True)
                 results.append(preds.cpu())
 

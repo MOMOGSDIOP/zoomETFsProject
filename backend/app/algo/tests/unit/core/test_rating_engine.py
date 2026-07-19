@@ -1,14 +1,19 @@
-# tests/unit/core/test_rating_engine.py
-from app.Tech.algo.src.rating_model import ETFScoringEngine
+import pandas as pd
 
-def test_engine_initialization(sample_config):
-    engine = ETFScoringEngine(sample_config)
-    assert hasattr(engine, 'semi_supervised_model')
-    assert hasattr(engine, 'gnn_model')
+from backend.app.algo.src.config import FEATURE_NAMES
+from backend.app.algo.src.rating_model import ETFScoringEngine
 
-def test_predict_returns_ratings(sample_config, minimal_etf_data):
+
+def test_engine_initialization_uses_consistent_dimensions(sample_config):
     engine = ETFScoringEngine(sample_config)
-    with patch.object(engine.feature_builder, 'transform') as mock_transform:
-        mock_transform.return_value = pd.DataFrame(np.random.rand(2, 24))
-        results = engine.predict(minimal_etf_data)
-        assert 'rating' in results.columns
+    assert engine.semi_supervised_model.input_dim == len(FEATURE_NAMES)
+    assert engine.gnn_model.gnn.in_channels == sample_config["gnn_input_dim"]
+
+
+def test_engine_trains_and_predicts(sample_config, sample_etf_data):
+    engine = ETFScoringEngine(sample_config)
+    features = engine.feature_builder.transform(sample_etf_data)
+    metrics = engine.train(features, pd.Series([0.2, 0.5, 0.8]), epochs=1)
+    ratings = engine.predict(features)
+    assert metrics["supervised_loss"] >= 0
+    assert set(ratings["rating"]).issubset({"A+", "A", "B", "C", "D"})
