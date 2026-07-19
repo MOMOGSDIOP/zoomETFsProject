@@ -33,7 +33,7 @@ twelvedata==1.2.25
 
 # Monitoring
 prometheus-client==0.21.1
-prometheus-fastapi-instrumentator==7.1.0
+prometheus-fastapi-instrumentator==8.0.2
 psutil==7.0.0
 
 # Data science and experimental scoring
